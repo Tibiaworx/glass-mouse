@@ -36,6 +36,52 @@ use crate::gesture::{Action, Gestures};
 use crate::tray::Shared;
 use crate::uinput_mouse::VirtualMouse;
 
+/// Corner radius of the pad, in logical pixels. Purely cosmetic.
+const CORNER_RADIUS: f32 = 22.0;
+/// Width of the brighter edge band hugging the rounded outline.
+const BORDER: f32 = 2.0;
+
+/// Paints the translucent pad into `canvas` (premultiplied ARGB8888, `w`x`h`)
+/// with rounded corners: a dim fill, a brighter border, and fully transparent
+/// pixels beyond the rounded outline. The outer edge is lightly anti-aliased so
+/// the curves look smooth instead of stair-stepped.
+fn fill_rounded_pad(canvas: &mut [u8], w: u32, h: u32) {
+    let (fw, fh) = (w as f32, h as f32);
+    let radius = CORNER_RADIUS.min(fw / 2.0).min(fh / 2.0);
+    let (cx, cy) = (fw / 2.0, fh / 2.0);
+    let (hw, hh) = (fw / 2.0, fh / 2.0);
+
+    canvas.chunks_exact_mut(4).enumerate().for_each(|(i, px)| {
+        let fx = (i as u32 % w) as f32 + 0.5;
+        let fy = (i as u32 / w) as f32 + 0.5;
+
+        // Signed distance to a rounded rectangle: <0 inside, ~0 on the edge.
+        let qx = (fx - cx).abs() - (hw - radius);
+        let qy = (fy - cy).abs() - (hh - radius);
+        let sdf = (qx.max(0.0).powi(2) + qy.max(0.0).powi(2)).sqrt()
+            + qx.max(qy).min(0.0)
+            - radius;
+
+        // Anti-alias the outer edge over a ~1px band.
+        let coverage = (0.5 - sdf).clamp(0.0, 1.0);
+        if coverage <= 0.0 {
+            px.copy_from_slice(&[0, 0, 0, 0]);
+            return;
+        }
+
+        // Brighter band along the outline, dim fill within.
+        let (a, r, g, b) = if sdf > -BORDER {
+            (0xA0u32, 0x60u32, 0x60u32, 0x70u32)
+        } else {
+            (0x40u32, 0x28u32, 0x28u32, 0x30u32)
+        };
+        // Scale the premultiplied channels by coverage to keep the edge smooth.
+        let s = |c: u32| ((c as f32) * coverage) as u32;
+        let color = (s(a) << 24) | (s(r) << 16) | (s(g) << 8) | s(b);
+        px.copy_from_slice(&color.to_le_bytes());
+    });
+}
+
 /// Maps a pad side + margin to the layer-shell anchor and (right, bottom, left)
 /// margins. Shared by initial layout and live relayout so they can't drift.
 fn layout_params(side: PadSide, margin: i32) -> (Anchor, i32, i32, i32) {
@@ -223,24 +269,12 @@ impl GlassMouse {
             .create_buffer(w as i32, h as i32, stride, wl_shm::Format::Argb8888)
             .expect("create buffer");
 
-        // Premultiplied ARGB. A dim translucent fill with a brighter 2px border so
-        // the trackpad zone is visible without obscuring what's underneath. When
-        // hidden the whole buffer is fully transparent so the pad vanishes.
-        let border = 2u32;
-        let hidden = self.hidden;
-        canvas.chunks_exact_mut(4).enumerate().for_each(|(i, px)| {
-            let x = (i as u32) % w;
-            let y = (i as u32) / w;
-            let edge = x < border || y < border || x >= w - border || y >= h - border;
-            let color: u32 = if hidden {
-                0x00_00_00_00
-            } else if edge {
-                0xA0_60_60_70
-            } else {
-                0x40_28_28_30
-            };
-            px.copy_from_slice(&color.to_le_bytes());
-        });
+        // When hidden the whole buffer is fully transparent so the pad vanishes.
+        if self.hidden {
+            canvas.fill(0);
+        } else {
+            fill_rounded_pad(canvas, w, h);
+        }
 
         self.layer.wl_surface().damage_buffer(0, 0, w as i32, h as i32);
         buffer.attach_to(self.layer.wl_surface()).expect("attach buffer");
@@ -477,3 +511,28 @@ delegate_seat!(GlassMouse);
 delegate_touch!(GlassMouse);
 delegate_layer!(GlassMouse);
 delegate_registry!(GlassMouse);
+
+#[cfg(test)]
+mod tests {
+    use super::fill_rounded_pad;
+
+    /// Alpha byte of pixel (x, y) in an ARGB8888 little-endian buffer.
+    fn alpha(buf: &[u8], w: u32, x: u32, y: u32) -> u8 {
+        buf[((y * w + x) * 4 + 3) as usize]
+    }
+
+    #[test]
+    fn corners_transparent_center_filled() {
+        let (w, h) = (200u32, 120u32);
+        let mut buf = vec![0xFFu8; (w * h * 4) as usize];
+        fill_rounded_pad(&mut buf, w, h);
+
+        // The extreme corner sits outside the rounded outline -> fully clear.
+        assert_eq!(alpha(&buf, w, 0, 0), 0);
+        assert_eq!(alpha(&buf, w, w - 1, h - 1), 0);
+        // The center is inside the fill -> visible.
+        assert!(alpha(&buf, w, w / 2, h / 2) > 0);
+        // A mid-edge point (not a corner) is inside -> visible.
+        assert!(alpha(&buf, w, w / 2, 0) > 0);
+    }
+}
