@@ -1,0 +1,19 @@
+# Optional autostart as a user service (Desktop Mode / KDE Wayland session).
+#
+# Install:
+#   mkdir -p ~/.config/systemd/user
+#   cp packaging/glass-mouse.service ~/.config/systemd/user/
+#   # adjust ExecStart to wherever you put the binary
+#   systemctl --user enable --now glass-mouse.service
+[Unit]
+Description=Glass Mouse virtual trackpad overlay
+After=graphical-session.target
+PartOf=graphical-session.target
+
+[Service]
+ExecStart=%h/.local/bin/glass_mouse run
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=graphical-session.target

@@ -1,0 +1,20 @@
+# Glass Mouse configuration.
+# Copy to ~/.config/glass-mouse/config.conf and edit. All keys are optional;
+# anything omitted keeps its built-in default. Lines starting with # are ignored.
+
+# --- Trackpad panel (logical pixels) ---
+pad_width = 640
+pad_height = 360
+pad_side = right            # right | left | center (which bottom corner to dock to)
+margin = 24                 # gap from the anchored screen edges
+
+# --- Cursor feel ---
+sensitivity = 1.6           # cursor travel per unit of finger travel (>1 = faster)
+acceleration = 0.4          # extra gain as the finger moves faster (0 = off)
+
+# --- Tap detection ---
+tap_move_threshold = 10.0   # a touch that moves less than this can still be a tap
+tap_max_ms = 250            # ...and lifts within this many ms
+
+# --- Scrolling ---
+scroll_pixels_per_notch = 24.0   # two-finger travel per wheel notch

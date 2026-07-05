@@ -1,0 +1,14 @@
+# Grant the local user group write access to /dev/uinput so Glass Mouse can
+# create its virtual mouse without root.
+#
+# Install:
+#   sudo cp packaging/99-glass-mouse-uinput.rules /etc/udev/rules.d/
+#   sudo udevadm control --reload-rules && sudo udevadm trigger
+#
+# On SteamOS the rootfs is read-only; unlock first with `sudo steamos-readonly disable`,
+# install, then re-enable with `sudo steamos-readonly enable`. On Bazzite use
+# `sudo rpm-ostree`/`/etc` is writable so the rule drops in normally.
+#
+# The "uinput" group may not exist by default; this rule uses the common "input"
+# group instead, which the desktop user is typically already a member of.
+KERNEL=="uinput", SUBSYSTEM=="misc", GROUP="input", MODE="0660", OPTIONS+="static_node=uinput"
