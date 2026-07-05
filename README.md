@@ -138,3 +138,9 @@ session.
 | `src/tray.rs` | StatusNotifierItem tray icon + options menu |
 | `src/config.rs` | Config struct + zero-dependency file loader |
 | `packaging/` | udev rule, systemd unit, example config |
+
+## License
+
+This project is licensed under the **GNU General Public License v3.0** — see the [LICENSE](LICENSE) file for full terms.
+
+Copyright (C) 2026 Tibiaworx. You may use, modify, and distribute this software (including commercially), but any distributed derivative work must also be released as open source under the GPL.
